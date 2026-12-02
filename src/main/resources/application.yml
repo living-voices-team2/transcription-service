@@ -6,17 +6,31 @@ server:
 spring:
   application:
     name: transcription-service
+
   lifecycle:
     timeout-per-shutdown-phase: 15s
+
   datasource:
     url: jdbc:postgresql://localhost:5432/transcription
     username: user
     password: password
+
   rabbitmq:
     host: localhost
     port: 5672
     username: user
     password: password
+
+  cloud:
+    function:
+      definition: recordingRegistered
+    stream:
+      bindings:
+        recordingRegistered-in-0:
+          destination: recording-registered
+          group: transcription-service
+          content-type: application/json
+
   security:
     oauth2:
       resourceserver:
