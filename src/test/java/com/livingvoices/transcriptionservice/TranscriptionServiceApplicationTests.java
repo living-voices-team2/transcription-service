@@ -243,4 +243,194 @@ class TranscriptionServiceApplicationTests {
         assertNull(repository.findById(id)
                 .orElseThrow().transcriberId());
     }
+
+
+    @Autowired
+    org.springframework.amqp.rabbit.core.RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    @Test
+    void completedTranscriptionPublishesEvent() throws Exception {
+
+        repository.createForRecording(201L);
+        Long id = repository.findAvailable().getFirst().id();
+
+        repository.claimTranscription(id, "alice");
+
+        var admin = new org.springframework.amqp.rabbit.core
+                .RabbitAdmin(rabbitTemplate);
+
+        var exchange = new org.springframework.amqp.core
+                .TopicExchange("transcription-completed");
+
+        var queue = new org.springframework.amqp.core
+                .Queue(
+                        "test-transcription-" + UUID.randomUUID(),
+                        false,
+                        true,
+                        false);
+
+        admin.declareExchange(exchange);
+        admin.declareQueue(queue);
+
+        admin.declareBinding(
+                org.springframework.amqp.core.BindingBuilder
+                        .bind(queue)
+                        .to(exchange)
+                        .with("#"));
+
+        try {
+            mvc.perform(put("/work/{id}/transcription", id)
+                    .with(jwt().jwt(token -> token
+                            .claim("roles", List.of("transcriber"))
+                            .claim("preferred_username", "alice")))
+                    .contentType("application/json")
+                    .content("""
+                            {"content":"Example transcription"}
+                            """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.transcribedText")
+                            .value("Example transcription"));
+
+            var saved = repository.findById(id).orElseThrow();
+
+            assertNotNull(saved.dateTranscribed());
+
+            var message = rabbitTemplate.receive(
+                    queue.getName(), 10000);
+
+            assertNotNull(message,
+                    "Completion event must reach RabbitMQ");
+
+            var event = objectMapper.readTree(message.getBody());
+
+            assertEquals(201L, event.get("recordingId").asLong());
+
+            assertNotNull(UUID.fromString(
+                    event.get("eventId").asText()));
+
+            mvc.perform(put("/work/{id}/transcription", id)
+                    .with(jwt().jwt(token -> token
+                            .claim("roles", List.of("transcriber"))
+                            .claim("preferred_username", "alice")))
+                    .contentType("application/json")
+                    .content("""
+                            {"content":"Duplicate submission"}
+                            """))
+                    .andExpect(status().isConflict());
+
+            assertNull(rabbitTemplate.receive(
+                    queue.getName(), 500));
+
+        } finally {
+            admin.deleteQueue(queue.getName());
+        }
+    }
+
+    @Test
+    void anotherUserCannotSubmitTranscription() throws Exception {
+
+        repository.createForRecording(202L);
+        Long id = repository.findAvailable().getFirst().id();
+
+        repository.claimTranscription(id, "alice");
+
+        mvc.perform(put("/work/{id}/transcription", id)
+                .with(jwt().jwt(token -> token
+                        .claim("roles", List.of("transcriber"))
+                        .claim("preferred_username", "bob")))
+                .contentType("application/json")
+                .content("""
+                        {"content":"Unauthorized submission"}
+                        """))
+                .andExpect(status().isForbidden());
+
+        assertNull(repository.findById(id)
+                .orElseThrow().transcribedText());
+    }
+
+    @Test
+    void blankTranscriptionIsRejected() throws Exception {
+
+        repository.createForRecording(203L);
+        Long id = repository.findAvailable().getFirst().id();
+
+        repository.claimTranscription(id, "alice");
+
+        mvc.perform(put("/work/{id}/transcription", id)
+                .with(jwt().jwt(token -> token
+                        .claim("roles", List.of("transcriber"))
+                        .claim("preferred_username", "alice")))
+                .contentType("application/json")
+                .content("""
+                        {"content":"   "}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void assignedTranslatorCanSubmitTranslation() throws Exception {
+
+        repository.createForRecording(204L);
+        Long id = repository.findAvailable().getFirst().id();
+
+        assertTrue(repository.claimTranscription(id, "alice"));
+
+        assertTrue(repository.submitTranscription(
+                id, "alice", "Original transcription"));
+
+        assertTrue(repository.claimTranslation(id, "bob"));
+
+        mvc.perform(put("/work/{id}/translation", id)
+                .with(jwt().jwt(token -> token
+                        .claim("roles", List.of("translator"))
+                        .claim("preferred_username", "bob")))
+                .contentType("application/json")
+                .content("""
+                        {"content":"Translated text"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.translatedText")
+                        .value("Translated text"));
+
+        assertNotNull(repository.findById(id)
+                .orElseThrow().dateTranslated());
+
+        assertFalse(repository.submitTranslation(
+                id, "bob", "Duplicate translation"));
+    }
+
+    @Test
+    void recordingAccessDenialPreventsRetrievalAndSubmission()
+            throws Exception {
+
+        repository.createForRecording(205L);
+        Long id = repository.findAvailable().getFirst().id();
+
+        repository.claimTranscription(id, "alice");
+
+        when(accessClient.canAccess(eq(205L), any(Jwt.class)))
+                .thenReturn(false);
+
+        mvc.perform(get("/work/{id}", id)
+                .with(jwt().jwt(token -> token
+                        .claim("roles", List.of("transcriber"))
+                        .claim("preferred_username", "alice"))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(put("/work/{id}/transcription", id)
+                .with(jwt().jwt(token -> token
+                        .claim("roles", List.of("transcriber"))
+                        .claim("preferred_username", "alice")))
+                .contentType("application/json")
+                .content("""
+                        {"content":"Restricted content"}
+                        """))
+                .andExpect(status().isForbidden());
+
+        assertNull(repository.findById(id)
+                .orElseThrow().transcribedText());
+    }
 }

@@ -73,4 +73,40 @@ public class WorkRepository {
                 .param("username", username)
                 .update() == 1;
     }
+
+
+    public boolean submitTranscription(
+            Long id, String username, String content) {
+
+        return jdbc.sql("""
+                UPDATE transcription_work
+                SET transcribed_text = :content,
+                    date_transcribed = now()
+                WHERE id = :id
+                  AND transcriber_id = :username
+                  AND date_transcribed IS NULL
+                """)
+                .param("id", id)
+                .param("username", username)
+                .param("content", content)
+                .update() == 1;
+    }
+
+    public boolean submitTranslation(
+            Long id, String username, String content) {
+
+        return jdbc.sql("""
+                UPDATE transcription_work
+                SET translated_text = :content,
+                    date_translated = now()
+                WHERE id = :id
+                  AND translator_id = :username
+                  AND date_transcribed IS NOT NULL
+                  AND date_translated IS NULL
+                """)
+                .param("id", id)
+                .param("username", username)
+                .param("content", content)
+                .update() == 1;
+    }
 }
