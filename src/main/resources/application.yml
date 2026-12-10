@@ -4,6 +4,9 @@ server:
   shutdown: graceful
 
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: transcription-service
 
@@ -29,6 +32,9 @@ spring:
         recordingRegistered-in-0:
           destination: recording-registered
           group: transcription-service
+          content-type: application/json
+        transcriptionCompleted-out-0:
+          destination: transcription-completed
           content-type: application/json
 
   security:

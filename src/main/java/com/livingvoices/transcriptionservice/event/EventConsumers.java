@@ -15,17 +15,22 @@ public class EventConsumers {
 
     @Bean
     public Consumer<RecordingRegistered> recordingRegistered(
-            ProcessedEvents processed) {
+            RecordingEventHandler handler) {
 
         return event -> {
-            if (!processed.firstTime(event.eventId())) {
+
+            if (!handler.handle(event)) {
+
                 log.info("Duplicate event {}: ignored",
                         event.eventId());
+
                 return;
             }
 
-            log.info("Recording {} registered. Event ID: {}",
-                    event.recordingId(), event.eventId());
+            log.info(
+                    "Recording {} registered. Work initialized. Event ID: {}",
+                    event.recordingId(),
+                    event.eventId());
         };
     }
 }
