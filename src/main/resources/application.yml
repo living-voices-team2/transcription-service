@@ -4,6 +4,9 @@ server:
   shutdown: graceful
 
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: transcription-service
 
