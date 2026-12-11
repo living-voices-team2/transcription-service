@@ -1,7 +1,7 @@
 package com.livingvoices.transcriptionservice;
 
 import com.livingvoices.transcriptionservice.event.RecordingEventHandler;
-import com.livingvoices.transcriptionservice.event.RecordingRegistered;
+import com.livingvoices.transcriptionservice.event.TranscriptionRequested;
 import com.livingvoices.transcriptionservice.work.RecordingAccessClient;
 import com.livingvoices.transcriptionservice.work.WorkRepository;
 
@@ -82,7 +82,7 @@ class TranscriptionServiceApplicationTests {
 
     @Test
     void recordingEventCreatesWorkOnlyOnce() {
-        var event = new RecordingRegistered(
+        var event = new TranscriptionRequested(
                 UUID.randomUUID(), 101L);
 
         assertTrue(eventHandler.handle(event));

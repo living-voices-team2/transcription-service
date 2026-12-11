@@ -18,7 +18,7 @@ public class RecordingEventHandler {
     }
 
     @Transactional
-    public boolean handle(RecordingRegistered event) {
+    public boolean handle(TranscriptionRequested event) {
 
         if (!processed.firstTime(event.eventId())) {
             return false;

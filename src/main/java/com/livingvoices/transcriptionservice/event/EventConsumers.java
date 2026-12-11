@@ -14,7 +14,7 @@ public class EventConsumers {
             LoggerFactory.getLogger(EventConsumers.class);
 
     @Bean
-    public Consumer<RecordingRegistered> recordingRegistered(
+    public Consumer<TranscriptionRequested> transcriptionRequested(
             RecordingEventHandler handler) {
 
         return event -> {
@@ -28,7 +28,7 @@ public class EventConsumers {
             }
 
             log.info(
-                    "Recording {} registered. Work initialized. Event ID: {}",
+                    "Transcription requested for recording {}. Work initialized. Event ID: {}",
                     event.recordingId(),
                     event.eventId());
         };
