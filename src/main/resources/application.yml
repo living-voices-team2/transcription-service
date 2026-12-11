@@ -26,11 +26,11 @@ spring:
 
   cloud:
     function:
-      definition: recordingRegistered
+      definition: transcriptionRequested
     stream:
       bindings:
-        recordingRegistered-in-0:
-          destination: recording-registered
+        transcriptionRequested-in-0:
+          destination: transcription-requested
           group: transcription-service
           content-type: application/json
         transcriptionCompleted-out-0:
