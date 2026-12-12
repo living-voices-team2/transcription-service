@@ -30,3 +30,66 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build
+
+  publish:
+    name: Publish to GHCR
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build application JAR
+        run: |
+          chmod +x gradlew
+          ./gradlew bootJar
+
+      - name: Authenticate with GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish container image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t jars < <(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar')
+
+          if [[ ${#jars[@]} -ne 1 ]]; then
+            echo "Expected exactly one executable JAR"
+            exit 1
+          fi
+
+          context=$(mktemp -d)
+          trap 'rm -rf "$context"' EXIT
+
+          cp "${jars[0]}" "$context/app.jar"
+
+          docker build \
+            -f .github/ghcr.Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE_NAME:$GITHUB_SHA" \
+            -t "$IMAGE_NAME:latest" \
+            "$context"
+
+          docker push "$IMAGE_NAME:$GITHUB_SHA"
+          docker push "$IMAGE_NAME:latest"
